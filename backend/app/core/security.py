@@ -30,3 +30,9 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def verify_code(code: str, code_hash: str) -> bool:
     return hmac.compare_digest(hash_code(code), code_hash)
+
+def generate_session_token() -> str:
+    return secrets.token_urlsafe(32)
+
+def hash_session_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
