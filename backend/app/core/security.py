@@ -3,6 +3,7 @@ import hmac
 import secrets
 
 from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 
 from app.core.config import settings
 
@@ -20,3 +21,12 @@ def generate_code() -> str:
 def hash_code(code: str) -> str:
     key = settings.secret_key.encode()
     return hmac.new(key, code.encode(), hashlib.sha256).hexdigest()
+
+def verify_password(password: str, password_hash: str) -> bool:
+    try:
+        return password_hasher.verify(password_hash, password)
+    except VerifyMismatchError:
+        return False
+
+def verify_code(code: str, code_hash: str) -> bool:
+    return hmac.compare_digest(hash_code(code), code_hash)

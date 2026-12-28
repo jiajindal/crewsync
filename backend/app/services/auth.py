@@ -5,10 +5,17 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import generate_code, hash_code, hash_password
+from app.core.security import (
+    generate_code,
+    hash_code,
+    hash_password,
+    verify_code,
+    verify_password,
+)
 from app.models import EmailVerification, User
 
 CODE_LIFETIME = timedelta(minutes=15)
+MAX_CODE_ATTEMPTS = 5
 
 
 class InvalidUniversityEmail(Exception):
@@ -65,3 +72,36 @@ def register(session: Session, name: str, email: str, password: str) -> None:
     )
     session.commit()
     send_code(email, code)
+
+class InvalidVerification(Exception):
+    pass
+
+
+def verify_email(session: Session, email: str, password: str, code: str) -> None:
+    now = datetime.now(timezone.utc)
+    row = session.execute(
+        select(User, EmailVerification)
+        .join(EmailVerification, EmailVerification.user_id == User.id)
+        .where(
+            User.email == email.lower(),
+            EmailVerification.used_at.is_(None),
+            EmailVerification.expires_at > now,
+            EmailVerification.attempts < MAX_CODE_ATTEMPTS,
+        )
+        .with_for_update()
+    ).one_or_none()
+    if row is None:
+        raise InvalidVerification
+
+    user, verification = row
+    verification.attempts += 1
+    correct = verify_code(code, verification.token_hash) and verify_password(
+        password, user.password_hash
+    )
+    if correct:
+        user.verified = True
+        verification.used_at = now
+    session.commit()
+
+    if not correct:
+        raise InvalidVerification
