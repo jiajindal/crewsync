@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     postgres_host: str
     postgres_port: int
     secret_key: str = Field(min_length=32)
+    cookie_secure: bool = True
     @property
+    
     def database_url(self) -> URL:
         return URL.create(
             "postgresql+psycopg",

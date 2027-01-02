@@ -10,3 +10,13 @@ class VerifyEmailRequest(BaseModel):
     email: EmailStr
     password: str = Field(max_length=128)
     code: str = Field(pattern=r"^[0-9]{6}$")
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(max_length=128)
+
+
+class UserResponse(BaseModel):
+    id: int
+    name: str
+    email: str

@@ -7,15 +7,18 @@ from sqlalchemy.orm import Session
 
 from app.core.security import (
     generate_code,
+    generate_session_token,
     hash_code,
     hash_password,
+    hash_session_token,
     verify_code,
     verify_password,
 )
-from app.models import EmailVerification, User
+from app.models import EmailVerification, User, UserSession
 
 CODE_LIFETIME = timedelta(minutes=15)
 MAX_CODE_ATTEMPTS = 5
+SESSION_LIFETIME = timedelta(days=7)
 
 
 class InvalidUniversityEmail(Exception):
@@ -73,6 +76,7 @@ def register(session: Session, name: str, email: str, password: str) -> None:
     session.commit()
     send_code(email, code)
 
+
 class InvalidVerification(Exception):
     pass
 
@@ -105,3 +109,48 @@ def verify_email(session: Session, email: str, password: str, code: str) -> None
 
     if not correct:
         raise InvalidVerification
+
+
+class InvalidLogin(Exception):
+    pass
+
+
+class EmailNotVerified(Exception):
+    pass
+
+
+def login(session: Session, email: str, password: str) -> tuple[User, str]:
+    user = session.scalar(select(User).where(User.email == email.lower()))
+    if user is None or not verify_password(password, user.password_hash):
+        raise InvalidLogin
+    if not user.verified:
+        raise EmailNotVerified
+
+    token = generate_session_token()
+    session.add(
+        UserSession(
+            user_id=user.id,
+            token_hash=hash_session_token(token),
+            expires_at=datetime.now(timezone.utc) + SESSION_LIFETIME,
+        )
+    )
+    session.commit()
+    return user, token
+
+
+def get_user_by_token(session: Session, token: str) -> User | None:
+    return session.scalar(
+        select(User)
+        .join(UserSession, UserSession.user_id == User.id)
+        .where(
+            UserSession.token_hash == hash_session_token(token),
+            UserSession.expires_at > datetime.now(timezone.utc),
+        )
+    )
+
+
+def logout(session: Session, token: str) -> None:
+    session.execute(
+        delete(UserSession).where(UserSession.token_hash == hash_session_token(token))
+    )
+    session.commit()
